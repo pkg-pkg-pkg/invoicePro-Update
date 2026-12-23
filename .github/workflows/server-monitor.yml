@@ -1,0 +1,40 @@
+# Every 15 minutes: are the API, its database, the web portal and the website working?
+# When something is down the run fails and GitHub emails the owner. GitHub may start scheduled runs late when it is busy.
+name: Server monitor
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+    inputs:
+      test_alert:
+        description: 'Fail on purpose, to check that the alert email arrives'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: write # only for the keep-alive step
+
+concurrency:
+  group: server-monitor
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # GitHub switches schedules off in public repositories after 60 days without activity; enabling it again resets that.
+      - name: Keep the schedule on
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/server-monitor.yml/enable"
+      - uses: actions/checkout@v4
+      - name: Check the servers
+        run: node monitoring/server-monitor.cjs
+      - name: Test alert
+        if: inputs.test_alert
+        run: |
+          echo "::error title=Test alert::This is only a test. The servers are fine."
+          exit 1
